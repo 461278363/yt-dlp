@@ -4,6 +4,7 @@ import uuid
 from typing import Any
 
 from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadCancelled
 
 from core.settings import load_app_config, load_cookies_option, load_proxy_option, normalize_output_path
 from db.models import insert_record
@@ -31,7 +32,7 @@ class DownloadQueue:
         while True:
             task_id: str | None = None
             try:
-                task_id, url, format_spec, output_dir, filename_template, postprocessors, audio_only = \
+                task_id, url, format_spec, output_dir, filename_template, postprocessors, audio_only, subtitle_enabled, subtitle_languages = \
                     await self._queue.get()
                 task = download_tasks.get(task_id)
                 if not task or task.get('status') == 'cancelled':
@@ -41,7 +42,8 @@ class DownloadQueue:
                 self._set_state(task_id, 'preparing')
                 await self._run_download(
                     task_id, url, format_spec, output_dir,
-                    filename_template, postprocessors, audio_only
+                    filename_template, postprocessors, audio_only,
+                    subtitle_enabled, subtitle_languages,
                 )
             finally:
                 if task_id is not None:
@@ -50,7 +52,8 @@ class DownloadQueue:
 
     async def enqueue(self, url: str, format_spec: str, output_dir: str,
                       filename_template: str, postprocessors: list | None = None,
-                      audio_only: bool = False) -> str:
+                      audio_only: bool = False, subtitle_enabled: bool = False,
+                      subtitle_languages: list[str] | None = None) -> str:
         task_id = str(uuid.uuid4())[:8]
         normalized_output_dir = normalize_output_path(output_dir)
         download_tasks[task_id] = {
@@ -79,11 +82,14 @@ class DownloadQueue:
             filename_template,
             postprocessors or [],
             audio_only,
+            subtitle_enabled,
+            subtitle_languages or [],
         ))
         return task_id
 
     async def _run_download(self, task_id, url, format_spec,
-                            output_dir, filename_template, postprocessors, audio_only):
+                            output_dir, filename_template, postprocessors, audio_only,
+                            subtitle_enabled: bool = False, subtitle_languages: list[str] | None = None):
         task = download_tasks.get(task_id)
         if not task or task.get('status') == 'cancelled':
             return
@@ -120,6 +126,7 @@ class DownloadQueue:
             return
 
         def progress_hook(d):
+            self._raise_if_cancelled(task_id)
             status = d.get('status')
             t = download_tasks.get(task_id)
             if not t or t.get('status') == 'cancelled':
@@ -174,6 +181,24 @@ class DownloadQueue:
                     'filename': normalized_filename,
                 })
 
+        def postprocessor_hook(d):
+            self._raise_if_cancelled(task_id)
+            t = download_tasks.get(task_id)
+            if not t or t.get('status') == 'cancelled':
+                return
+
+            status = d.get('status')
+            if status == 'started':
+                t['status'] = 'post_processing'
+                self._notify(task_id, {
+                    'type': 'state',
+                    'task_id': task_id,
+                    'status': 'post_processing',
+                    'filename': t.get('filename'),
+                })
+            elif status == 'finished':
+                self._raise_if_cancelled(task_id)
+
         fs = format_spec
         if not audio_only and '+' not in fs and ',' not in fs and not fs.startswith('best'):
             fs = f"{fs}+bestaudio/best"
@@ -184,6 +209,7 @@ class DownloadQueue:
             'format': fs,
             'outtmpl': os.path.join(output_dir, filename_template),
             'progress_hooks': [progress_hook],
+            'postprocessor_hooks': [postprocessor_hook],
             'retries': 3,
             'fragment_retries': 3,
             'socket_timeout': 30,
@@ -194,30 +220,25 @@ class DownloadQueue:
         opts.update(load_proxy_option(config))
 
         final_postprocessors = []
-        has_embed_sub = False
         for pp in (postprocessors or []):
             if pp.get('key') == 'FFmpegVideoConvertor':
                 # 仅设置合并输出格式，不作为后处理器重复执行
                 opts['merge_output_format'] = pp.get('preferedformat', 'mp4')
                 continue
-            if pp.get('key') == 'FFmpegEmbedSubtitle':
-                has_embed_sub = True
             final_postprocessors.append(pp)
 
         if final_postprocessors:
             opts['postprocessors'] = final_postprocessors
 
-        if has_embed_sub:
+        selected_subtitle = self._select_subtitle_language(subtitle_languages)
+        if subtitle_enabled and selected_subtitle:
             opts['writesubtitles'] = True
             opts['writeautomaticsub'] = True
-            opts['subtitleslangs'] = ['zh-Hans', 'zh', 'en', 'original']
+            opts['subtitleslangs'] = [selected_subtitle]
 
-        try:
-            if task.get('status') == 'cancelled':
-                return
+        retry_without_subtitles = bool(subtitle_enabled and selected_subtitle)
 
-            loop = asyncio.get_running_loop()
-            await loop.run_in_executor(None, lambda: _sync_download(url, opts))
+        async def finalize_success():
             t = download_tasks.get(task_id)
             if not t or t.get('status') in {'error', 'cancelled'}:
                 return
@@ -235,10 +256,33 @@ class DownloadQueue:
                 'status': 'completed',
                 'filename': t.get('filename'),
             })
+
+        try:
+            if task.get('status') == 'cancelled':
+                return
+
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, lambda: _sync_download(url, opts))
+            await finalize_success()
+        except DownloadCancelled:
+            return
         except Exception as e:
+            message = str(e)
+            if retry_without_subtitles and self._should_retry_without_subtitles(message):
+                retry_opts = self._strip_subtitle_download(opts)
+                try:
+                    if task.get('status') == 'cancelled':
+                        return
+
+                    loop = asyncio.get_running_loop()
+                    await loop.run_in_executor(None, lambda: _sync_download(url, retry_opts))
+                    await finalize_success()
+                    return
+                except Exception as retry_error:
+                    message = str(retry_error)
+
             t = download_tasks.get(task_id)
             if t and t.get('status') != 'cancelled':
-                message = str(e)
                 t.update({'status': 'error', 'error': message, 'speed': None, 'eta': None})
                 self._record_history(task_id, success=False, error_message=message)
                 self._notify(task_id, {
@@ -281,6 +325,57 @@ class DownloadQueue:
     def _notify(self, task_id: str, data: dict[str, Any]):
         for queue in tuple(sse_clients.get(task_id, [])):
             queue.put_nowait(data)
+
+    def _raise_if_cancelled(self, task_id: str):
+        task = download_tasks.get(task_id)
+        if task and task.get('status') == 'cancelled':
+            raise DownloadCancelled()
+
+    def _select_subtitle_language(self, subtitle_languages: list[str] | None) -> str | None:
+        if not subtitle_languages:
+            return None
+
+        langs = [lang.strip() for lang in subtitle_languages if lang and lang.strip()]
+        if not langs:
+            return None
+
+        english = []
+        other = []
+        chinese = []
+        seen = set()
+        for lang in langs:
+            if lang not in seen:
+                seen.add(lang)
+                if self._looks_like_english(lang):
+                    english.append(lang)
+                elif self._looks_like_chinese(lang):
+                    chinese.append(lang)
+                else:
+                    other.append(lang)
+
+        for bucket in (english, other, chinese):
+            if bucket:
+                return bucket[0]
+        return None
+
+    def _strip_subtitle_download(self, opts: dict[str, Any]) -> dict[str, Any]:
+        retry_opts = dict(opts)
+        retry_opts.pop('writesubtitles', None)
+        retry_opts.pop('writeautomaticsub', None)
+        retry_opts.pop('subtitleslangs', None)
+        return retry_opts
+
+    def _should_retry_without_subtitles(self, message: str) -> bool:
+        lowered = message.lower()
+        return 'http error 429' in lowered or 'unable to download video subtitles' in lowered or 'subtitles' in lowered
+
+    def _looks_like_english(self, lang: str) -> bool:
+        normalized = lang.lower().replace('_', '-')
+        return normalized.startswith('en') or normalized in {'eng', 'english'}
+
+    def _looks_like_chinese(self, lang: str) -> bool:
+        normalized = lang.lower().replace('_', '-')
+        return normalized.startswith('zh') or normalized in {'chi', 'zho', 'chinese'}
 
     def cancel_task(self, task_id: str) -> bool:
         task = download_tasks.get(task_id)

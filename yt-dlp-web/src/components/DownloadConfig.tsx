@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { Folder, Hash, Captions, Image, Music, Download, CircleCheck, FileVideo, HardDrive, Clock, FolderOpen } from 'lucide-react'
+import { Folder, Hash, Captions, Image, Music, Download, CircleCheck, FileVideo, HardDrive, Clock, FolderOpen, SquareX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDownloadStore } from '@/store/downloadStore'
 import { api } from '@/lib/api'
@@ -33,6 +33,7 @@ export default function DownloadConfigPanel() {
     downloadEta,
     downloadError,
     downloadState,
+    downloadTaskId,
     resetDownloadState,
     setDownloadError,
     setDownloadState,
@@ -47,6 +48,7 @@ export default function DownloadConfigPanel() {
     || downloadState === 'downloading'
     || downloadState === 'post_processing'
   const progress = downloadState === 'post_processing' ? 100 : downloadProgress
+  const progressRatio = Math.max(0, Math.min(progress, 100)) / 100
 
   const formatSpec = config.audioOnly && selectedAudio
     ? selectedAudio
@@ -66,6 +68,7 @@ export default function DownloadConfigPanel() {
         audio_only: config.audioOnly,
         audio_format: 'mp3',
         subtitle_enabled: config.subtitleEnabled,
+        subtitle_languages: config.subtitleEnabled ? (videoInfo?.subtitles ?? []) : [],
         thumbnail_enabled: config.thumbnailEnabled,
         output_format: config.outputFormat,
       })
@@ -80,6 +83,17 @@ export default function DownloadConfigPanel() {
   const handleConfirm = useCallback(() => {
     resetDownloadState()
   }, [resetDownloadState])
+
+  const handleCancelDownload = useCallback(async () => {
+    if (!downloadTaskId) return
+    try {
+      await api.cancelDownload(downloadTaskId)
+      setDownloadError(null)
+      setDownloadState('cancelled')
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : '停止下载失败')
+    }
+  }, [downloadTaskId, setDownloadError, setDownloadState])
 
   return (
     <>
@@ -268,7 +282,7 @@ export default function DownloadConfigPanel() {
                     </div>
                     <span className="flex items-center gap-1.5 whitespace-nowrap text-sm text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">
                       <Captions size={14} />
-                      下载字幕
+                      下载字幕文件
                     </span>
                   </div>
                 </label>
@@ -315,23 +329,38 @@ export default function DownloadConfigPanel() {
 
             {isActive && (
               <div className="space-y-2">
-                <div className="relative w-full h-12 rounded-xl bg-[var(--accent)]/20 overflow-hidden">
+                <div className="group relative w-full h-12 overflow-hidden rounded-xl bg-[var(--accent)]/18 ring-1 ring-white/5">
+                  <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.08),transparent_55%)]" />
                   <div
-                    className="absolute inset-y-0 left-0 rounded-xl bg-[var(--accent)] transition-all duration-300 ease-out"
-                    style={{ width: `${progress}%` }}
+                    className="absolute inset-0 origin-left rounded-xl bg-[linear-gradient(90deg,var(--accent),var(--accent-hover))] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+                    style={{ transform: `scaleX(${progressRatio})` }}
+                  />
+                  <div
+                    className="download-progress-sheen absolute inset-y-0 left-0 w-1/3 rounded-xl bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.38),transparent)]"
                   />
                   <span className="absolute left-4 inset-y-0 flex items-center text-sm font-medium text-white drop-shadow-sm">
                     {statusText(downloadState)}
                   </span>
                   <span
-                    className="absolute inset-y-0 flex items-center px-2 text-sm font-medium drop-shadow-sm tabular-nums transition-all duration-300 ease-out"
+                    className="absolute inset-y-0 flex items-center px-2 text-sm font-medium drop-shadow-sm tabular-nums transition-[left,color,transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                     style={{
                       left: progress > 20 ? `calc(${progress}% - 48px)` : '104px',
                       color: progress > 22 ? '#fff' : 'var(--text-secondary)',
+                      transform: progress > 20 ? 'translateX(0)' : 'translateX(0)',
                     }}
                   >
                     {Math.round(progress)}%
                   </span>
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
+                    <button
+                      type="button"
+                      onClick={handleCancelDownload}
+                      className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-[rgba(12,15,20,0.58)] px-4 py-2 text-sm font-medium text-white shadow-lg backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:bg-[rgba(18,22,28,0.72)]"
+                    >
+                      <SquareX size={16} />
+                      停止下载
+                    </button>
+                  </div>
                 </div>
                 {downloadSpeed && (
                   <div className="flex justify-between text-xs text-[var(--text-tertiary)] px-1">

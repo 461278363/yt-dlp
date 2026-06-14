@@ -16,7 +16,10 @@ function resolveApiBase(): string {
 
   if (typeof window !== 'undefined') {
     const { protocol, hostname, port } = window.location
-    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1'
+    const isLocalHost = hostname === 'localhost'
+      || hostname === '127.0.0.1'
+      || hostname === '::1'
+      || hostname === '[::1]'
     if (protocol === 'file:') {
       return 'http://127.0.0.1:8000/api/v1'
     }

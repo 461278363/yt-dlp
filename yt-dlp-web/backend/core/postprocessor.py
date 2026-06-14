@@ -17,11 +17,6 @@ def build_postprocessors(config: PostProcessorConfig) -> list[dict[str, str]]:
             'preferredcodec': config.audio_format,
         })
 
-    if config.subtitle_enabled:
-        pps.append({
-            'key': 'FFmpegEmbedSubtitle',
-        })
-
     if config.thumbnail_enabled:
         pps.append({
             'key': 'EmbedThumbnail',

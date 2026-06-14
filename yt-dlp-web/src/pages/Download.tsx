@@ -121,8 +121,19 @@ export default function Download() {
             还没有可下载的媒体信息
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[var(--text-secondary)]">
-            先回到首页解析一个视频链接，再回来继续选择格式、命名方式与导出参数。
+            先回到首页重新解析一个视频链接，再回来继续选择格式、命名方式与导出参数。
           </p>
+          {currentUrl && !isParsing && (
+            <div className="surface-block mx-auto mt-6 max-w-2xl rounded-[24px] px-5 py-4 text-left">
+              <p className="section-label">当前链接</p>
+              <p className="mt-2 break-all text-sm leading-7 text-[var(--text-secondary)]">
+                {currentUrl}
+              </p>
+              <p className="mt-3 text-sm text-[var(--text-tertiary)]">
+                这个浏览器会话里没有保留到解析结果。请返回首页重新点击解析，或直接刷新当前页面后再试一次。
+              </p>
+            </div>
+          )}
         </section>
       </div>
     )

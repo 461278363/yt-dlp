@@ -30,7 +30,7 @@ export default function VideoFormatPanel() {
 
   if (isParsing) {
     return (
-      <div className="card h-full xl:h-[410px] flex flex-col p-4 sm:p-6">
+      <div className="card h-[400px] xl:h-[410px] flex flex-col p-4 sm:p-6">
         <h3 className="text-sm font-medium text-[var(--text-secondary)] mb-4">视频格式</h3>
         <div className="flex-1 min-h-0 space-y-3">
           {[1, 2, 3].map((i) => (
@@ -49,7 +49,7 @@ export default function VideoFormatPanel() {
 
   if (sortedFormats.length === 0) {
     return (
-      <div className="card h-full xl:h-[410px] flex flex-col p-4 sm:p-6">
+      <div className="card h-[400px] xl:h-[410px] flex flex-col p-4 sm:p-6">
         <h3 className="text-sm font-medium text-[var(--text-secondary)] mb-4">视频格式</h3>
         <p className="flex-1 text-xs text-[var(--text-tertiary)] text-center py-6">暂无可用视频格式</p>
       </div>
@@ -57,7 +57,7 @@ export default function VideoFormatPanel() {
   }
 
   return (
-    <div className="card h-full xl:h-[410px] flex flex-col p-4 sm:p-6">
+    <div className="card h-[400px] xl:h-[410px] flex flex-col p-4 sm:p-6">
       <h3 className="text-sm font-medium text-[var(--text-secondary)] mb-4">
         视频格式 <span className="text-xs text-[var(--text-tertiary)] ml-1">按分辨率排序</span>
       </h3>

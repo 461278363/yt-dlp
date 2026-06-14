@@ -6,6 +6,21 @@ import { mapParseResponse } from '@/lib/mappers'
 import { useDownloadStore } from '@/store/downloadStore'
 import { api } from '@/lib/api'
 
+const PENDING_PARSE_KEY = 'yt-dlp-web:pending-parse'
+
+function savePendingParseState(payload: { currentUrl: string; inputUrl: string; isParsing: boolean } | null) {
+  if (typeof window === 'undefined') return
+  try {
+    if (payload) {
+      window.sessionStorage.setItem(PENDING_PARSE_KEY, JSON.stringify(payload))
+    } else {
+      window.sessionStorage.removeItem(PENDING_PARSE_KEY)
+    }
+  } catch {
+    // Ignore storage failures and keep the in-memory flow working.
+  }
+}
+
 export default function UrlInput() {
   const navigate = useNavigate()
   const {
@@ -39,6 +54,7 @@ export default function UrlInput() {
     clearParsedMedia()
     setParsing(true)
     setParseError(null)
+    savePendingParseState({ currentUrl: url, inputUrl: url, isParsing: true })
     navigate('/download')
     try {
       const result = await api.parseUrl(url)
@@ -48,6 +64,7 @@ export default function UrlInput() {
       setParseError(err instanceof Error ? err.message : '解析失败')
     } finally {
       setParsing(false)
+      savePendingParseState(null)
     }
   }, [clearParsedMedia, inputUrl, navigate, setCurrentUrl, setParseError, setParsing, setVideoInfo])
 

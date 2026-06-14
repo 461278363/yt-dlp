@@ -388,4 +388,28 @@
     color: var(--error);
     background: color-mix(in srgb, var(--error) 12%, transparent);
   }
+
+  .download-progress-sheen {
+    animation: progress-sheen 2.6s linear infinite;
+    opacity: 0.58;
+    mix-blend-mode: screen;
+    pointer-events: none;
+    will-change: transform;
+  }
+}
+
+@keyframes progress-sheen {
+  0% {
+    transform: translateX(-180%);
+  }
+
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-progress-sheen {
+    animation: none;
+  }
 }

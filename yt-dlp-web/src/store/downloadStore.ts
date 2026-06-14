@@ -11,6 +11,27 @@ import type {
   VideoInfo,
 } from '@/types'
 
+const PENDING_PARSE_KEY = 'yt-dlp-web:pending-parse'
+
+function readPendingParseState(): { currentUrl: string; inputUrl: string; isParsing: boolean } {
+  if (typeof window === 'undefined') {
+    return { currentUrl: '', inputUrl: '', isParsing: false }
+  }
+
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_PARSE_KEY)
+    if (!raw) return { currentUrl: '', inputUrl: '', isParsing: false }
+    const parsed = JSON.parse(raw) as Partial<{ currentUrl: string; inputUrl: string; isParsing: boolean }>
+    return {
+      currentUrl: parsed.currentUrl ?? '',
+      inputUrl: parsed.inputUrl ?? '',
+      isParsing: parsed.isParsing === true,
+    }
+  } catch {
+    return { currentUrl: '', inputUrl: '', isParsing: false }
+  }
+}
+
 interface DownloadStore {
   currentUrl: string
   setCurrentUrl: (url: string) => void
@@ -71,9 +92,9 @@ interface DownloadStore {
   setTaskList: (tasks: TaskItem[]) => void
 }
 export const useDownloadStore = create<DownloadStore>((set) => ({
-  currentUrl: '',
+  ...readPendingParseState(),
   setCurrentUrl: (url) => set({ currentUrl: url }),
-  inputUrl: '',
+  inputUrl: readPendingParseState().inputUrl,
   setInputUrl: (url) => set({ inputUrl: url }),
   selectedVideo: null,
   setSelectedVideo: (id) => set({ selectedVideo: id }),
@@ -117,7 +138,7 @@ export const useDownloadStore = create<DownloadStore>((set) => ({
   videoInfo: null,
   videoFormats: [],
   audioFormats: [],
-  isParsing: false,
+  isParsing: readPendingParseState().isParsing,
   parseError: null,
   clearParsedMedia: () =>
     set({

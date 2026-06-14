@@ -24,6 +24,7 @@ class DownloadRequest(BaseModel):
     audio_only: bool = False
     audio_format: str = 'mp3'
     subtitle_enabled: bool = False
+    subtitle_languages: list[str] = Field(default_factory=list)
     thumbnail_enabled: bool = False
     output_format: str = 'mp4'
 
@@ -33,6 +34,7 @@ class PostProcessorConfig(BaseModel):
     audio_format: str = 'mp3'
     output_format: str = 'mp4'
     subtitle_enabled: bool = False
+    subtitle_languages: list[str] = Field(default_factory=list)
     thumbnail_enabled: bool = False
 
 

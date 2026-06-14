@@ -78,6 +78,7 @@ export interface StartDownloadRequestDto {
   audio_only: boolean
   audio_format?: string
   subtitle_enabled?: boolean
+  subtitle_languages?: string[]
   thumbnail_enabled?: boolean
   output_format?: string
 }

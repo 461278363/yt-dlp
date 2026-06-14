@@ -87,6 +87,8 @@ def _normalize_info(info: dict) -> dict:
                 preview_url = url
                 break
 
+    subtitle_languages = _collect_subtitle_languages(info)
+
     return {
         'id': info.get('id', ''),
         'title': info.get('title', ''),
@@ -102,8 +104,17 @@ def _normalize_info(info: dict) -> dict:
         'like_count': info.get('like_count'),
         'video_formats': video_formats,
         'audio_formats': audio_formats,
-        'subtitles': sorted(info.get('subtitles', {}).keys()) if info.get('subtitles') else [],
+        'subtitles': subtitle_languages,
     }
+
+
+def _collect_subtitle_languages(info: dict) -> list[str]:
+    languages: set[str] = set()
+    for key in ('subtitles', 'automatic_captions'):
+        tracks = info.get(key) or {}
+        if isinstance(tracks, dict):
+            languages.update(tracks.keys())
+    return sorted(languages)
 
 
 def _human_size(size):

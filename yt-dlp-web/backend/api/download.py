@@ -24,6 +24,7 @@ async def start_download(request: DownloadRequest):
             audio_format=request.audio_format,
             output_format=request.output_format,
             subtitle_enabled=request.subtitle_enabled,
+            subtitle_languages=request.subtitle_languages,
             thumbnail_enabled=request.thumbnail_enabled,
         )
         postprocessors = build_postprocessors(pps_config)
@@ -36,6 +37,8 @@ async def start_download(request: DownloadRequest):
             filename_template=request.filename_template,
             postprocessors=postprocessors,
             audio_only=request.audio_only,
+            subtitle_enabled=request.subtitle_enabled,
+            subtitle_languages=request.subtitle_languages,
         )
         return DownloadResponse(task_id=task_id, status='waiting')
     except Exception as e:
