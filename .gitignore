@@ -1,0 +1,13 @@
+.DS_Store
+.trae/
+downloads/
+
+yt-dlp-web/node_modules/
+yt-dlp-web/dist/
+yt-dlp-web/.vite/
+yt-dlp-web/node_modules/.tmp/
+yt-dlp-web/backend/.venv/
+yt-dlp-web/backend/__pycache__/
+yt-dlp-web/backend/**/*.pyc
+yt-dlp-web/backend/**/*.pyo
+yt-dlp-web/backend/**/*.pyd

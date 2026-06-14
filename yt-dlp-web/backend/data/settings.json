@@ -1,0 +1,7 @@
+{
+  "default_output_dir": "~/Desktop/yt-dlp/downloads",
+  "default_filename_template": "%(title)s-%(id)s.%(ext)s",
+  "max_concurrent_downloads": 3,
+  "proxy": null,
+  "cookies_from_browser": null
+}
